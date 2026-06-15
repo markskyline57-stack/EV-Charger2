@@ -1,0 +1,1746 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>EV Charge Log — Leapmotor B10</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap');
+
+  :root {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --surface2: #1c2330;
+    --border: #30363d;
+    --green: #00e676;
+    --green-dim: rgba(0,230,118,0.12);
+    --green-glow: rgba(0,230,118,0.3);
+    --text: #e6edf3;
+    --text-dim: #8b949e;
+    --text-muted: #484f58;
+    --red: #ff6b6b;
+    --amber: #ffc107;
+    --blue: #58a6ff;
+    --radius: 12px;
+    --radius-sm: 8px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'IBM Plex Sans Thai', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding-top: env(safe-area-inset-top, 0);
+    padding-bottom: env(safe-area-inset-bottom, 0);
+  }
+
+  /* HEADER */
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .header-left { display: flex; align-items: center; gap: 10px; }
+  .logo {
+    width: 34px; height: 34px;
+    background: var(--green);
+    border-radius: 9px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 17px; flex-shrink: 0;
+  }
+  .header-title { font-size: 15px; font-weight: 600; letter-spacing: 0.2px; }
+  .header-sub { font-size: 11px; color: var(--text-dim); font-family: 'IBM Plex Mono', monospace; }
+  .btn-add {
+    background: var(--green);
+    color: #000;
+    border: none;
+    border-radius: var(--radius-sm);
+    padding: 8px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: 'IBM Plex Sans Thai', sans-serif;
+    cursor: pointer;
+    transition: opacity 0.15s;
+    flex-shrink: 0;
+  }
+  .btn-add:hover { opacity: 0.85; }
+  .btn-add:active { opacity: 0.7; }
+
+  /* TABS */
+  .tabs {
+    display: flex;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 0 8px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab {
+    padding: 12px 16px;
+    font-size: 13px;
+    color: var(--text-dim);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    transition: all 0.15s;
+    white-space: nowrap;
+    user-select: none;
+  }
+  .tab.active { color: var(--green); border-bottom-color: var(--green); }
+
+  /* MAIN */
+  main {
+    padding: 12px 14px;
+    max-width: 700px;
+    margin: 0 auto;
+    padding-bottom: calc(24px + env(safe-area-inset-bottom, 0));
+  }
+
+  /* STAT CARDS */
+  .stat-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  @media (min-width: 480px) {
+    .stat-grid { grid-template-columns: repeat(4, 1fr); }
+  }
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+  }
+  .stat-label { font-size: 10px; color: var(--text-dim); margin-bottom: 3px; }
+  .stat-value { font-size: 20px; font-weight: 600; font-family: 'IBM Plex Mono', monospace; line-height: 1.1; }
+  .stat-value.green { color: var(--green); }
+  .stat-value.amber { color: var(--amber); }
+  .stat-unit { font-size: 10px; color: var(--text-muted); margin-top: 2px; }
+
+  /* CHART */
+  .chart-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px;
+    margin-bottom: 10px;
+  }
+  .chart-title {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    margin-bottom: 10px;
+  }
+  .chart-wrap { position: relative; height: 150px; }
+  .chart-empty {
+    height: 150px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
+    font-size: 12px;
+  }
+
+  /* LOG LIST */
+  .log-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+  .log-title { font-size: 11px; font-weight: 600; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.8px; }
+  .log-count { font-size: 11px; color: var(--text-muted); }
+
+  .log-item-wrap {
+    position: relative;
+    overflow: hidden;
+    border-radius: var(--radius);
+    margin-bottom: 8px;
+  }
+  .swipe-bg {
+    position: absolute;
+    inset: 0;
+    background: var(--red);
+    border-radius: var(--radius);
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    padding-left: 24px;
+    gap: 8px;
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    font-family: 'IBM Plex Sans Thai', sans-serif;
+    pointer-events: none;
+    z-index: 0;
+  }
+  .swipe-bg span { font-size: 20px; }
+  .log-item {
+    position: relative;
+    z-index: 1;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    will-change: transform;
+    touch-action: pan-y;
+  }
+  .log-item:hover { border-color: var(--green); }
+  .log-date { font-size: 11px; color: var(--text-dim); margin-bottom: 3px; font-family: 'IBM Plex Mono', monospace; }
+  .log-kwh { font-size: 17px; font-weight: 600; color: var(--green); }
+  .log-kwh span { font-size: 11px; color: var(--text-dim); font-weight: 400; }
+  .log-meta { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+  .log-cost {
+    text-align: right;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 2px;
+  }
+  .log-cost-val { font-size: 15px; font-weight: 600; color: var(--amber); font-family: 'IBM Plex Mono', monospace; }
+  .log-cost-unit { font-size: 10px; color: var(--text-muted); }
+
+  .empty-state {
+    text-align: center;
+    padding: 48px 16px;
+    color: var(--text-muted);
+  }
+  .empty-state .icon { font-size: 38px; margin-bottom: 10px; }
+  .empty-state p { font-size: 13px; line-height: 1.6; }
+
+  /* MEA INFO BANNER */
+  .mea-info {
+    background: var(--green-dim);
+    border: 1px solid var(--green-glow);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-bottom: 10px;
+    line-height: 1.65;
+  }
+  .mea-info strong { color: var(--green); }
+
+  /* MODAL */
+  .modal-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.75);
+    z-index: 200;
+    align-items: flex-end;
+    justify-content: center;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-top: 1px solid #444c56;
+    border-radius: var(--radius) var(--radius) 0 0;
+    padding: 18px 16px;
+    width: 100%;
+    max-width: 700px;
+    max-height: 92vh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: calc(16px + env(safe-area-inset-bottom, 16px));
+  }
+  .modal-title {
+    font-size: 15px;
+    font-weight: 600;
+    margin-bottom: 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .modal-handle {
+    width: 36px; height: 4px;
+    background: var(--border);
+    border-radius: 99px;
+    margin: 0 auto 14px;
+  }
+  .modal-close {
+    background: var(--surface2);
+    border: none;
+    color: var(--text-dim);
+    font-size: 14px;
+    cursor: pointer;
+    width: 26px; height: 26px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  /* FORM */
+  .form-row { margin-bottom: 12px; }
+  .form-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  label { display: block; font-size: 11px; color: var(--text-dim); margin-bottom: 5px; font-weight: 500; }
+  input[type="number"], input[type="datetime-local"], textarea {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--text);
+    font-family: 'IBM Plex Sans Thai', sans-serif;
+    font-size: 15px;
+    padding: 10px 12px;
+    outline: none;
+    transition: border-color 0.15s;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  input:focus, textarea:focus { border-color: var(--green); }
+  .input-unit { position: relative; }
+  .input-unit input { padding-right: 48px; }
+  .input-unit .unit {
+    position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+    font-size: 11px; color: var(--text-muted); font-family: 'IBM Plex Mono', monospace;
+    pointer-events: none;
+  }
+
+  .cost-preview {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 12px 14px;
+    margin-top: -4px;
+    margin-bottom: 12px;
+  }
+  .cost-preview-label { font-size: 10px; color: var(--text-dim); margin-bottom: 2px; }
+  .cost-preview-val { font-size: 22px; font-weight: 600; color: var(--amber); font-family: 'IBM Plex Mono', monospace; }
+  .cost-preview-rate { font-size: 10px; color: var(--text-muted); margin-top: 2px; }
+
+  .btn-save {
+    width: 100%;
+    background: var(--green);
+    color: #000;
+    border: none;
+    border-radius: var(--radius-sm);
+    padding: 14px;
+    font-size: 15px;
+    font-weight: 600;
+    font-family: 'IBM Plex Sans Thai', sans-serif;
+    cursor: pointer;
+    transition: opacity 0.15s;
+    margin-top: 4px;
+  }
+  .btn-save:hover { opacity: 0.85; }
+  .btn-save:active { opacity: 0.7; }
+
+  /* DETAIL */
+  .detail-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 11px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+    gap: 8px;
+  }
+  .detail-row:last-child { border-bottom: none; }
+  .detail-key { color: var(--text-dim); flex-shrink: 0; }
+  .detail-val { font-weight: 500; font-family: 'IBM Plex Mono', monospace; text-align: right; }
+  .detail-val.green { color: var(--green); }
+  .detail-val.amber { color: var(--amber); }
+  .detail-note { font-family: 'IBM Plex Sans Thai', sans-serif; font-size: 12px; color: var(--text-dim); }
+
+  /* PAGE VIEWS */
+  .page { display: none; }
+  .page.active { display: block; }
+
+  /* SETTINGS */
+  .section-title {
+    font-size: 10px; font-weight: 600; color: var(--text-muted);
+    text-transform: uppercase; letter-spacing: 0.9px;
+    margin: 18px 0 8px; padding-left: 2px;
+  }
+  .setting-row {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 11px 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+    font-size: 13px;
+  }
+  .setting-key { color: var(--text-dim); font-size: 12px; }
+  .setting-val { font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: var(--green); }
+
+  .btn-secondary {
+    width: 100%;
+    background: var(--surface2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 11px;
+    font-size: 13px;
+    font-family: 'IBM Plex Sans Thai', sans-serif;
+    cursor: pointer;
+    margin-top: 6px;
+    transition: border-color 0.15s;
+  }
+  .btn-secondary:hover { border-color: var(--blue); color: var(--blue); }
+
+  .btn-danger {
+    width: 100%;
+    background: none;
+    color: var(--red);
+    border: 1px solid rgba(255,107,107,0.4);
+    border-radius: var(--radius-sm);
+    padding: 11px;
+    font-size: 13px;
+    font-family: 'IBM Plex Sans Thai', sans-serif;
+    cursor: pointer;
+    margin-top: 6px;
+    transition: all 0.15s;
+  }
+  .btn-danger:hover { background: rgba(255,107,107,0.1); border-color: var(--red); }
+
+  /* EFFICIENCY BADGE */
+  .eff-badge {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 99px;
+    font-size: 11px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-weight: 500;
+  }
+  .eff-good { background: var(--green-dim); color: var(--green); }
+  .eff-ok   { background: rgba(255,193,7,0.12); color: var(--amber); }
+  .eff-low  { background: rgba(255,107,107,0.12); color: var(--red); }
+
+  /* DIVIDER */
+  .divider { height: 1px; background: var(--border); margin: 12px 0; }
+
+
+
+  .note-chip {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 99px;
+    color: var(--text-dim);
+    font-family: 'IBM Plex Sans Thai', sans-serif;
+    font-size: 12px;
+    padding: 5px 12px;
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+  .note-chip:hover { border-color: var(--green); color: var(--text); }
+  .note-chip.selected { background: var(--green-dim); border-color: var(--green); color: var(--green); }
+
+  /* UNDO TOAST */
+  #undo-toast {
+    position: fixed;
+    bottom: calc(24px + env(safe-area-inset-bottom, 0));
+    left: 50%;
+    transform: translateX(-50%) translateY(80px);
+    background: #2d333b;
+    border: 1px solid #444c56;
+    border-radius: 99px;
+    padding: 10px 8px 10px 18px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    color: var(--text);
+    white-space: nowrap;
+    z-index: 999;
+    transition: transform 0.25s ease, opacity 0.25s ease;
+    opacity: 0;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+  }
+  #undo-toast.show {
+    transform: translateX(-50%) translateY(0);
+    opacity: 1;
+  }
+  #undo-toast .undo-btn {
+    background: var(--green);
+    color: #000;
+    border: none;
+    border-radius: 99px;
+    padding: 6px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: 'IBM Plex Sans Thai', sans-serif;
+    cursor: pointer;
+  }
+  #undo-toast .undo-progress {
+    position: absolute;
+    bottom: 0; left: 0;
+    height: 3px;
+    background: var(--green);
+    border-radius: 0 0 99px 99px;
+    width: 100%;
+    transform-origin: left;
+    animation: none;
+  }
+  @keyframes shrink {
+    from { transform: scaleX(1); }
+    to   { transform: scaleX(0); }
+  }
+
+  /* MONTHLY TABLE */
+  .month-row {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+    margin-bottom: 8px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px 12px;
+    align-items: center;
+  }
+  .month-row:first-child { border-color: var(--green); }
+  .month-label { font-size: 13px; font-weight: 600; }
+  .month-sub { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+  .month-cost { text-align: right; }
+  .month-cost-val { font-size: 16px; font-weight: 600; color: var(--amber); font-family: 'IBM Plex Mono', monospace; }
+  .month-cost-vat { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+  .month-badge {
+    display: inline-block; font-size: 10px; padding: 1px 7px;
+    border-radius: 99px; background: var(--green-dim);
+    color: var(--green); font-family: 'IBM Plex Mono', monospace;
+    margin-left: 6px; vertical-align: middle;
+  }
+
+  /* ── Charging animation ──────────────────────────────── */
+  .charge-anim {
+    display: flex;
+    align-items: flex-end;
+    gap: 3px;
+    height: 20px;
+    margin-top: 6px;
+  }
+  .charge-bar {
+    width: 4px;
+    border-radius: 2px;
+    background: #00e676;
+  }
+  @keyframes chargeBar {
+    0%, 100% { opacity: 0.2; }
+    50%       { opacity: 1;   }
+  }
+  .charge-anim.done .charge-bar {
+    animation: none;
+    opacity: 0.15;
+  }
+  .charge-anim .charge-icon {
+    font-size: 13px;
+    line-height: 20px;
+    margin-left: 4px;
+    animation: chargeGlow 1.2s ease-in-out infinite;
+  }
+  .charge-anim.done .charge-icon { animation: none; opacity: 0.4; }
+  @keyframes chargeGlow {
+    0%, 100% { opacity: 0.4; }
+    50%       { opacity: 1;   }
+  }
+  .charge-pct {
+    font-size: 11px;
+    font-family: 'IBM Plex Mono', monospace;
+    line-height: 20px;
+    margin-left: 4px;
+    font-weight: 500;
+  }
+
+  /* ── Backup status ───────────────────────────────────── */
+  #backup-status {
+    position: fixed;
+    top: calc(64px + env(safe-area-inset-top, 0));
+    right: 12px;
+    font-size: 11px;
+    padding: 5px 10px;
+    border-radius: 99px;
+    z-index: 300;
+    opacity: 0;
+    transition: opacity 0.3s;
+    pointer-events: none;
+    font-family: 'IBM Plex Mono', monospace;
+  }
+  #backup-status.show { opacity: 1; }
+  #backup-status.ok  { background: var(--green-dim); color: var(--green); border: 1px solid var(--green-glow); }
+  #backup-status.err { background: rgba(255,107,107,0.12); color: var(--red); border: 1px solid rgba(255,107,107,0.3); }
+  #backup-status.ing { background: var(--surface2); color: var(--text-dim); border: 1px solid var(--border); }
+</style>
+</head>
+<body>
+
+<div id="backup-status"></div>
+<header>
+  <div class="header-left">
+    <div class="logo">⚡</div>
+    <div>
+      <div class="header-title">EV Charge Log</div>
+      <div class="header-sub">Leapmotor B10 · MEA 1.2</div>
+    </div>
+  </div>
+  <button class="btn-add" onclick="openAddModal()">+ บันทึก</button>
+</header>
+
+<div class="tabs">
+  <div class="tab active" data-page="dashboard" onclick="switchTab('dashboard',this)">ภาพรวม</div>
+  <div class="tab" data-page="history" onclick="switchTab('history',this)">ประวัติ</div>
+  <div class="tab" data-page="monthly" onclick="switchTab('monthly',this)">รายเดือน</div>
+  <div class="tab" data-page="settings" onclick="switchTab('settings',this)">ตั้งค่า</div>
+</div>
+
+<main>
+
+  <!-- DASHBOARD -->
+  <div id="page-dashboard" class="page active">
+    <div style="height:10px"></div>
+    <div class="stat-grid">
+      <div class="stat-card">
+        <div class="stat-label">ชาร์จสะสม</div>
+        <div class="stat-value green" id="stat-total-kwh">0.0</div>
+        <div class="stat-unit">kWh</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">ค่าไฟรวม (ก่อน VAT)</div>
+        <div class="stat-value amber" id="stat-total-cost">฿0</div>
+        <div class="stat-unit" id="stat-total-cost-vat" style="font-size:12px;color:var(--text-dim);margin-top:4px">รวม VAT: ฿0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">จำนวนครั้ง</div>
+        <div class="stat-value" id="stat-sessions">0</div>
+        <div class="stat-unit">ครั้ง</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">เฉลี่ย/ครั้ง</div>
+        <div class="stat-value" id="stat-avg-cost">฿0</div>
+        <div class="stat-unit">บาท</div>
+      </div>
+    </div>
+
+    <div class="mea-info">
+      <strong>อัตราค่าไฟ MEA ประเภท 1.2 (บ้านอยู่อาศัย มิเตอร์เกิน 5A)</strong><br>
+      0–150 หน่วย: 3.2484 ฿ · 151–400: 4.2218 ฿ · 401+: 4.4217 ฿/kWh<br>
+      + FT พ.ค.–ส.ค. 2569: 0.1623 ฿/kWh · ค่าบริการ 24.62 ฿/เดือน · <strong>ยังไม่รวม VAT 7%</strong>
+    </div>
+
+    <div class="chart-card">
+      <div class="chart-title">ค่าใช้จ่ายรายครั้ง (฿)</div>
+      <div id="chartCostWrap" class="chart-wrap"><canvas id="chartCost"></canvas></div>
+    </div>
+
+    <div class="chart-card">
+      <div class="chart-title">kWh ที่ชาร์จแต่ละครั้ง</div>
+      <div id="chartKwhWrap" class="chart-wrap"><canvas id="chartKwh"></canvas></div>
+    </div>
+  </div>
+
+  <!-- HISTORY -->
+  <div id="page-history" class="page">
+    <div style="height:10px"></div>
+    <div class="log-header">
+      <div class="log-title">ประวัติการชาร์จ</div>
+      <div class="log-count" id="log-count">0 รายการ</div>
+    </div>
+    <div style="font-size:11px;color:var(--text-muted);margin-bottom:10px;display:flex;align-items:center;gap:5px">
+      <span>👆</span> แตะเพื่อดูรายละเอียด &nbsp;·&nbsp; <span>👉</span> ปัดขวาเพื่อลบ
+    </div>
+    <div id="log-list"></div>
+  </div>
+
+  <!-- SETTINGS -->
+  <div id="page-settings" class="page">
+    <div class="section-title">ผู้ใช้งาน</div>
+    <div class="setting-row">
+      <span>ชื่อของคุณ</span>
+      <input id="setting-username" type="text" placeholder="เช่น Mark, แฟน..."
+        style="background:var(--bg);border:1px solid var(--border);border-radius:6px;
+               color:var(--text);font-family:inherit;font-size:13px;padding:5px 10px;
+               width:130px;text-align:right;outline:none"
+        oninput="saveUsername(this.value)">
+    </div>
+    <div class="section-title">ยานพาหนะ</div>
+    <div class="setting-row"><span>รุ่น</span><span class="setting-val">Leapmotor B10</span></div>
+    <div class="setting-row"><span>แบตเตอรี่</span><span class="setting-val">67.2 kWh (usable)</span></div>
+    <div class="setting-row"><span>Wall Charger</span><span class="setting-val">AC 7.2 kW</span></div>
+    <div class="setting-row"><span>การไฟฟ้า</span><span class="setting-val">MEA</span></div>
+
+    <div class="section-title">อัตราค่าไฟ MEA ประเภท 1.2</div>
+    <div class="setting-row"><span class="setting-key">0–150 kWh</span><span class="setting-val">3.2484 ฿/kWh</span></div>
+    <div class="setting-row"><span class="setting-key">151–400 kWh</span><span class="setting-val">4.2218 ฿/kWh</span></div>
+    <div class="setting-row"><span class="setting-key">401+ kWh</span><span class="setting-val">4.4217 ฿/kWh</span></div>
+    <div class="setting-row"><span class="setting-key">ค่า FT (พ.ค.–ส.ค. 2569)</span><span class="setting-val">+0.1623 ฿/kWh</span></div>
+    <div class="setting-row"><span class="setting-key">ค่าบริการรายเดือน</span><span class="setting-val">24.62 ฿ (ไม่รวม VAT)</span></div>
+
+    <div class="section-title">ข้อมูลที่บันทึก</div>
+    <div class="setting-row">
+      <span>จำนวนรายการ</span>
+      <span class="setting-val" id="setting-count">0</span>
+    </div>
+    <div class="setting-row">
+      <span>kWh สะสมทั้งหมด</span>
+      <span class="setting-val" id="setting-kwh">0.0 kWh</span>
+    </div>
+    <div class="setting-row">
+      <span>ค่าไฟสะสม (ก่อน VAT)</span>
+      <span class="setting-val" id="setting-cost">฿0</span>
+    </div>
+    <div class="setting-row">
+      <span>ค่าไฟสะสม (รวม VAT 7%)</span>
+      <span class="setting-val" id="setting-cost-vat">฿0</span>
+    </div>
+
+    <div class="section-title">จัดการข้อมูล</div>
+    <button class="btn-secondary" onclick="backupToGSheet()" style="border-color:var(--blue);color:var(--blue)">☁️ Backup ขึ้น Google Sheets ทันที</button>
+    <button class="btn-secondary" onclick="exportCSV()">📥 Export CSV</button>
+    <button class="btn-danger" onclick="clearAll()">🗑 ล้างข้อมูลทั้งหมด</button>
+  </div>
+
+
+  <!-- MONTHLY SUMMARY -->
+  <div id="page-monthly" class="page">
+    <div style="height:10px"></div>
+    <div class="chart-card">
+      <div class="chart-title">ค่าไฟรายเดือน (฿ ก่อน VAT)</div>
+      <div id="chartMonthCostWrap" class="chart-wrap"><canvas id="chartMonthCost"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">kWh สะสมรายเดือน</div>
+      <div id="chartMonthKwhWrap" class="chart-wrap"><canvas id="chartMonthKwh"></canvas></div>
+    </div>
+    <div class="log-header" style="margin-top:4px">
+      <div class="log-title">ตารางสรุปรายเดือน</div>
+    </div>
+    <div id="monthly-table"></div>
+  </div>
+</main>
+
+<!-- ADD MODAL -->
+<div class="modal-overlay" id="addModal" onclick="handleOverlayClick(event,'addModal')">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title">
+      <span>บันทึกการชาร์จ</span>
+      <button class="modal-close" onclick="closeAddModal()">✕</button>
+    </div>
+
+    <div class="form-row">
+      <label>วันที่และเวลา</label>
+      <input type="datetime-local" id="f-datetime">
+    </div>
+
+    <div class="form-row-2">
+      <div>
+        <label>% แบตก่อนชาร์จ</label>
+        <div class="input-unit">
+          <input type="number" id="f-bat-before" placeholder="20" min="0" max="100" inputmode="decimal" oninput="onBatInput()">
+          <span class="unit">%</span>
+        </div>
+      </div>
+      <div>
+        <label>% แบตหลังชาร์จ</label>
+        <div class="input-unit">
+          <input type="number" id="f-bat-after" placeholder="80" min="0" max="100" inputmode="decimal" oninput="onBatInput()">
+          <span class="unit">%</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="form-row">
+      <label>kWh ที่ชาร์จได้จริง
+        <span id="kwh-auto-badge" style="display:none;margin-left:6px;background:var(--green-dim);color:var(--green);border:1px solid var(--green-glow);border-radius:99px;font-size:10px;padding:1px 7px;font-weight:400">คำนวณจาก %</span>
+        <span id="kwh-req-badge" style="color:var(--red)"> *</span>
+      </label>
+      <div class="input-unit">
+        <input type="number" id="f-kwh" placeholder="18.5" step="0.01" min="0" inputmode="decimal" oninput="onKwhManual()">
+        <span class="unit">kWh</span>
+      </div>
+      <div id="kwh-hint" style="display:none;font-size:10px;color:var(--text-muted);margin-top:4px">แก้ไขได้ถ้าหน้าจอรถแสดงต่างจากที่คำนวณ · charger 7.2 kW</div>
+    </div>
+
+    <div id="cost-preview" style="display:none">
+      <div class="cost-preview">
+        <div class="cost-preview-label">ค่าไฟโดยประมาณ (MEA) · ยังไม่รวม VAT</div>
+        <div class="cost-preview-val" id="preview-val">฿0.00</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
+          <span style="font-size:11px;color:var(--text-dim)">รวม VAT 7%</span>
+          <span id="preview-vat" style="font-size:16px;font-weight:600;color:var(--text);font-family:'IBM Plex Mono',monospace">฿0.00</span>
+        </div>
+        <div class="cost-preview-rate" id="preview-rate"></div>
+      </div>
+    </div>
+
+    <div class="form-row">
+      <label>ระยะเวลาชาร์จ
+        <span id="dur-auto-badge" style="display:none;margin-left:6px;background:rgba(88,166,255,0.12);color:var(--blue);border:1px solid rgba(88,166,255,0.3);border-radius:99px;font-size:10px;padding:1px 7px;font-weight:400">คำนวณจาก kWh</span>
+        <span style="color:var(--text-muted);font-weight:400"> (ไม่บังคับ)</span>
+      </label>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div class="input-unit">
+          <input type="number" id="f-dur-h" placeholder="0" min="0" max="23" inputmode="numeric" oninput="onDurationManual()">
+          <span class="unit">ชม.</span>
+        </div>
+        <div class="input-unit">
+          <input type="number" id="f-dur-m" placeholder="0" min="0" max="59" inputmode="numeric" oninput="onDurationManual()">
+          <span class="unit">นาที</span>
+        </div>
+      </div>
+      <input type="hidden" id="f-duration" value="">
+    </div>
+
+    <div class="form-row">
+      <label>หมายเหตุ <span style="color:var(--text-muted);font-weight:400">(ไม่บังคับ)</span></label>
+      <div id="note-chips" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">
+        <button type="button" class="note-chip" onclick="selectChip(this)">🌆 หลังเลิกงาน ช่วงเย็น</button>
+        <button type="button" class="note-chip" onclick="selectChip(this)">🌙 หลังเลิกงาน กลางคืน</button>
+        <button type="button" class="note-chip" onclick="selectChip(this)">🌅 ช่วงเช้า</button>
+        <button type="button" class="note-chip" onclick="selectChip(this)">📅 ชาร์จในวันหยุด</button>
+        <button type="button" class="note-chip" onclick="selectChip(this)">🏃 หลังวิ่งงาน</button>
+      </div>
+      <textarea id="f-note" rows="2" placeholder="หรือพิมพ์หมายเหตุเอง..."></textarea>
+    </div>
+
+    <button class="btn-save" onclick="saveLog()">บันทึก</button>
+  </div>
+</div>
+
+<!-- DETAIL MODAL -->
+<div class="modal-overlay" id="detailModal" onclick="handleOverlayClick(event,'detailModal')">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title">
+      <span>รายละเอียด</span>
+      <button class="modal-close" onclick="closeDetailModal()">✕</button>
+    </div>
+    <div id="detail-content"></div>
+    <div class="divider"></div>
+    <button class="btn-danger" onclick="deleteFromDetail()">ลบรายการนี้</button>
+  </div>
+</div>
+
+<script>
+// ════════════════════════════════════════════════════════════
+// MEA RATE CALCULATION
+// ════════════════════════════════════════════════════════════
+// MEA ประเภท 1.2 บ้านอยู่อาศัย (มิเตอร์เกิน 5A หรือใช้ไฟเกิน 150 หน่วย/เดือน)
+// progressive tiers per billing month
+// FT พ.ค.–ส.ค. 2569 อนุมัติโดย กกพ.
+const FT = 0.1623;          // ฿/kWh
+const GAS_URL = "https://script.google.com/macros/s/AKfycby9sK2_brSmbBHmzrbIKSbnSCA_5w2J2cQt2dkUViFEqnxARk_DA3nMBnhuxc30Bke7/exec"; // Google Apps Script backup URL
+const BATTERY_KWH = 67.2;   // usable battery capacity
+const CHARGER_KW  = 7.2;    // Wall Charger AC power
+
+const TIERS = [
+  { max: 150,       rate: 3.2484 },
+  { max: 400,       rate: 4.2218 },
+  { max: Infinity,  rate: 4.4217 }
+];
+
+function calcMEACost(kwh) {
+  // Progressive per-session calculation
+  // assumes each session starts from 0 units (approximation for home charging)
+  let cost = 0;
+  let remaining = kwh;
+  let prev = 0;
+  for (const tier of TIERS) {
+    if (remaining <= 0) break;
+    const tierUnits = tier.max === Infinity ? remaining : tier.max - prev;
+    const used = Math.min(remaining, tierUnits);
+    cost += used * (tier.rate + FT);
+    remaining -= used;
+    prev = tier.max;
+  }
+  return cost;
+}
+
+function calcEffectiveRate(kwh) {
+  return kwh > 0 ? calcMEACost(kwh) / kwh : 0;
+}
+
+// ════════════════════════════════════════════════════════════
+// STORAGE
+// ════════════════════════════════════════════════════════════
+const KEY = 'ev_charge_logs_v2';
+
+function getLogs() {
+  try {
+    return JSON.parse(localStorage.getItem(KEY) || '[]');
+  } catch { return []; }
+}
+function saveLogs(logs) {
+  localStorage.setItem(KEY, JSON.stringify(logs));
+}
+
+// ════════════════════════════════════════════════════════════
+// SAFE TEXT (XSS prevention)
+// ════════════════════════════════════════════════════════════
+function esc(str) {
+  if (!str) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+// ════════════════════════════════════════════════════════════
+// UI STATE
+// ════════════════════════════════════════════════════════════
+let chartCost = null;
+let chartKwh  = null;
+let detailIndex = null;
+let currentPage = 'dashboard';
+
+function switchTab(page, el) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('page-' + page).classList.add('active');
+  el.classList.add('active');
+  currentPage = page;
+  if (page === 'dashboard') renderDashboard();
+  if (page === 'history')   renderHistory();
+  if (page === 'settings')  renderSettings();
+  if (page === 'monthly')   renderMonthly();
+}
+
+// ════════════════════════════════════════════════════════════
+// ADD MODAL
+// ════════════════════════════════════════════════════════════
+let kwhManualOverride  = false; // tracks if user manually typed kWh
+let durManualOverride  = false; // tracks if user manually typed duration
+
+function openAddModal() {
+  const now = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  document.getElementById('f-datetime').value =
+    `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  ['f-bat-before','f-bat-after','f-kwh','f-duration','f-dur-h','f-dur-m','f-note'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+  document.querySelectorAll('.note-chip').forEach(c => c.classList.remove('selected'));
+  kwhManualOverride = false;
+  durManualOverride  = false;
+  document.getElementById('kwh-auto-badge').style.display = 'none';
+  document.getElementById('kwh-auto-badge').textContent = 'คำนวณจาก %';
+  document.getElementById('dur-auto-badge').style.display = 'none';
+  document.getElementById('kwh-req-badge').style.display = '';
+  document.getElementById('kwh-hint').style.display = 'none';
+  document.getElementById('cost-preview').style.display = 'none';
+  document.getElementById('addModal').classList.add('open');
+  // Focus first relevant field
+  setTimeout(() => document.getElementById('f-bat-before').focus(), 300);
+}
+
+function closeAddModal() {
+  document.getElementById('addModal').classList.remove('open');
+}
+
+function handleOverlayClick(e, modalId) {
+  if (e.target.id === modalId) {
+    if (modalId === 'addModal') closeAddModal();
+    else closeDetailModal();
+  }
+}
+
+function onBatInput() {
+  // Reset overrides so auto-calc kicks in again when user changes battery %
+  kwhManualOverride = false;
+  durManualOverride  = false;
+  document.getElementById('kwh-auto-badge').textContent = 'คำนวณจาก %';
+  document.getElementById('kwh-auto-badge').style.display = 'none';
+  document.getElementById('dur-auto-badge').style.display = 'none';
+  document.getElementById('kwh-req-badge').style.display = '';
+  document.getElementById('kwh-hint').style.display = 'none';
+  // Clear duration fields so they get recalculated
+  document.getElementById('f-dur-h').value = '';
+  document.getElementById('f-dur-m').value = '';
+  document.getElementById('f-duration').value = '';
+  updatePreview();
+}
+
+function onKwhManual() {
+  kwhManualOverride = true;
+  updatePreview();
+}
+
+function onDurationManual() {
+  durManualOverride = true;
+  document.getElementById('dur-auto-badge').style.display = 'none';
+  // Sync hidden f-duration (total minutes)
+  const h = parseInt(document.getElementById('f-dur-h').value) || 0;
+  const m = parseInt(document.getElementById('f-dur-m').value) || 0;
+  document.getElementById('f-duration').value = h * 60 + m || '';
+  updatePreview();
+}
+
+function updatePreview() {
+  const batBefore = document.getElementById('f-bat-before').value;
+  const batAfter  = document.getElementById('f-bat-after').value;
+  const kwhInput  = document.getElementById('f-kwh');
+  const autoBadge = document.getElementById('kwh-auto-badge');
+  const reqBadge  = document.getElementById('kwh-req-badge');
+  const hint      = document.getElementById('kwh-hint');
+
+  // Auto-calculate kWh from battery % if both filled and not manually overridden
+  if (batBefore !== '' && batAfter !== '' && !kwhManualOverride) {
+    const pctDiff = parseFloat(batAfter) - parseFloat(batBefore);
+    if (pctDiff > 0) {
+      const autoKwh = (pctDiff / 100) * BATTERY_KWH;
+      kwhInput.value = autoKwh.toFixed(2);
+      autoBadge.style.display = 'inline';
+      reqBadge.style.display  = 'none';
+      hint.style.display      = 'block';
+    }
+  }
+
+  // If duration filled but kWh still empty → suggest from charger power
+  const durVal = parseFloat(document.getElementById('f-duration').value);
+  if (!kwhManualOverride && durVal > 0 && !kwhInput.value) {
+    const chargerKwh = (durVal / 60) * CHARGER_KW;
+    kwhInput.value = chargerKwh.toFixed(2);
+    autoBadge.textContent = 'คำนวณจากเวลา';
+    autoBadge.style.display = 'inline';
+    reqBadge.style.display  = 'none';
+    hint.style.display      = 'block';
+  }
+
+  const kwh = parseFloat(kwhInput.value);
+
+  // Auto-calculate duration from kWh ÷ charger power if not manually set
+  if (kwh > 0 && !durManualOverride) {
+    const autoDur = Math.round((kwh / CHARGER_KW) * 60);
+    document.getElementById('f-duration').value = autoDur;
+    document.getElementById('f-dur-h').value = Math.floor(autoDur / 60);
+    document.getElementById('f-dur-m').value = autoDur % 60;
+    document.getElementById('dur-auto-badge').style.display = 'inline';
+  }
+
+  const preview = document.getElementById('cost-preview');
+  if (kwh > 0) {
+    preview.style.display = 'block';
+    const cost = calcMEACost(kwh);
+    const rate = calcEffectiveRate(kwh);
+    document.getElementById('preview-val').textContent = '฿' + cost.toFixed(2);
+    document.getElementById('preview-vat').textContent = '฿' + (cost * 1.07).toFixed(2);
+    document.getElementById('preview-rate').textContent =
+      `อัตราเฉลี่ย ${rate.toFixed(4)} ฿/kWh รวม FT`;
+  } else {
+    preview.style.display = 'none';
+  }
+}
+
+function selectChip(el) {
+  // Toggle selection
+  const wasSelected = el.classList.contains('selected');
+  document.querySelectorAll('.note-chip').forEach(c => c.classList.remove('selected'));
+  if (!wasSelected) {
+    el.classList.add('selected');
+    document.getElementById('f-note').value = el.textContent.trim();
+  } else {
+    document.getElementById('f-note').value = '';
+  }
+}
+
+function saveLog() {
+  const kwh = parseFloat(document.getElementById('f-kwh').value);
+  const dt  = document.getElementById('f-datetime').value;
+
+  if (!dt) {
+    alert('กรุณาเลือกวันที่และเวลา');
+    return;
+  }
+  if (!kwh || kwh <= 0) {
+    alert('กรุณากรอก kWh ที่ชาร์จได้ (ต้องมากกว่า 0)');
+    document.getElementById('f-kwh').focus();
+    return;
+  }
+
+  const batBefore = document.getElementById('f-bat-before').value !== ''
+    ? parseFloat(document.getElementById('f-bat-before').value) : null;
+  const batAfter  = document.getElementById('f-bat-after').value !== ''
+    ? parseFloat(document.getElementById('f-bat-after').value) : null;
+  const duration  = document.getElementById('f-duration').value !== ''
+    ? parseInt(document.getElementById('f-duration').value) : null;
+  const note = document.getElementById('f-note').value.trim();
+
+  // Validate battery percentages
+  if (batBefore !== null && (batBefore < 0 || batBefore > 100)) {
+    alert('% แบตก่อนชาร์จต้องอยู่ระหว่าง 0–100');
+    return;
+  }
+  if (batAfter !== null && (batAfter < 0 || batAfter > 100)) {
+    alert('% แบตหลังชาร์จต้องอยู่ระหว่าง 0–100');
+    return;
+  }
+  if (batBefore !== null && batAfter !== null && batAfter <= batBefore) {
+    if (!confirm('% แบตหลังชาร์จน้อยกว่าหรือเท่ากับก่อนชาร์จ — บันทึกต่อ?')) return;
+  }
+
+  const cost = calcMEACost(kwh);
+  const log = { id: Date.now(), dt, kwh, batBefore, batAfter, duration, note, cost };
+
+  const logs = getLogs();
+  logs.unshift(log);
+  saveLogs(logs);
+
+  closeAddModal();
+  refreshAll();
+updateHeaderUsername();
+  backupToGSheet(); // auto backup ทุกครั้งที่บันทึก
+}
+
+// ════════════════════════════════════════════════════════════
+// DETAIL MODAL
+// ════════════════════════════════════════════════════════════
+function openDetail(idx) {
+  detailIndex = idx;
+  const logs = getLogs();
+  const log  = logs[idx];
+  if (!log) return;
+
+  const fmtDate = new Date(log.dt).toLocaleString('th-TH', {
+    day: 'numeric', month: 'long', year: 'numeric',
+    hour: '2-digit', minute: '2-digit'
+  });
+
+  // Charging efficiency: actual kWh in / theoretical kWh (from SOC diff × battery capacity)
+  let effHtml = '<span style="color:var(--text-muted)">—</span>';
+  if (log.batBefore !== null && log.batAfter !== null && log.batAfter > log.batBefore) {
+    const theoreticalKwh = ((log.batAfter - log.batBefore) / 100) * BATTERY_KWH;
+    const eff = (log.kwh / theoreticalKwh) * 100;
+    let cls = eff >= 90 ? 'eff-good' : eff >= 80 ? 'eff-ok' : 'eff-low';
+    effHtml = `<span class="eff-badge ${cls}">${eff.toFixed(1)}%</span>`;
+  }
+
+  // kWh/% ratio
+  let kwhPerPct = '—';
+  if (log.batBefore !== null && log.batAfter !== null && log.batAfter > log.batBefore) {
+    kwhPerPct = (log.kwh / (log.batAfter - log.batBefore)).toFixed(3) + ' kWh/%';
+  }
+
+  const noteHtml = log.note
+    ? `<span class="detail-note">${esc(log.note)}</span>`
+    : '<span style="color:var(--text-muted)">—</span>';
+
+  const durHtml = log.duration != null
+    ? `${log.duration} นาที${log.duration >= 60 ? ` (${Math.floor(log.duration/60)}ชม. ${log.duration%60}น.)` : ''}`
+    : '—';
+
+  document.getElementById('detail-content').innerHTML = `
+    <div class="detail-row">
+      <span class="detail-key">วันที่/เวลา</span>
+      <span class="detail-val" style="font-family:inherit;font-size:12px">${esc(fmtDate)}</span>
+    </div>
+    <div class="detail-row">
+      <span class="detail-key">kWh ที่ชาร์จ</span>
+      <span class="detail-val green">${log.kwh.toFixed(2)} kWh</span>
+    </div>
+    <div class="detail-row">
+      <span class="detail-key">ค่าไฟ (MEA ยังไม่รวม VAT)</span>
+      <span class="detail-val amber">฿${log.cost.toFixed(2)}</span>
+    </div>
+    <div class="detail-row">
+      <span class="detail-key">ค่าไฟ รวม VAT 7%</span>
+      <span class="detail-val" style="color:var(--text)">฿${(log.cost * 1.07).toFixed(2)}</span>
+    </div>
+    <div class="detail-row">
+      <span class="detail-key">อัตราเฉลี่ย</span>
+      <span class="detail-val">${calcEffectiveRate(log.kwh).toFixed(4)} ฿/kWh</span>
+    </div>
+    <div class="detail-row">
+      <span class="detail-key">% แบต ก่อน → หลัง</span>
+      <span class="detail-val">
+        ${log.batBefore !== null ? log.batBefore + '%' : '—'}
+        ${log.batBefore !== null && log.batAfter !== null ? ' → ' : ''}
+        ${log.batAfter !== null ? log.batAfter + '%' : ''}
+      </span>
+    </div>
+    <div class="detail-row">
+      <span class="detail-key">ประสิทธิภาพชาร์จ</span>
+      <span class="detail-val">${effHtml}</span>
+    </div>
+    <div class="detail-row">
+      <span class="detail-key">kWh ต่อ 1%</span>
+      <span class="detail-val">${kwhPerPct}</span>
+    </div>
+    <div class="detail-row">
+      <span class="detail-key">ระยะเวลา</span>
+      <span class="detail-val">${durHtml}</span>
+    </div>
+    <div class="detail-row">
+      <span class="detail-key">หมายเหตุ</span>
+      ${noteHtml}
+    </div>
+  `;
+  document.getElementById('detailModal').classList.add('open');
+}
+
+function closeDetailModal() {
+  document.getElementById('detailModal').classList.remove('open');
+  detailIndex = null;
+}
+
+function deleteFromDetail() {
+  if (detailIndex === null) return;
+  if (!confirm('ลบรายการนี้? ไม่สามารถกู้คืนได้')) return;
+  const logs = getLogs();
+  logs.splice(detailIndex, 1);
+  saveLogs(logs);
+  closeDetailModal();
+  refreshAll();
+}
+
+// ── Swipe-right to delete ───────────────────────────────────
+const SWIPE_THRESHOLD = 80; // px to trigger delete
+function initSwipe(el, idx) {
+  let startX = 0, startY = 0, curX = 0, isSwipe = false;
+
+  function onStart(e) {
+    const t = e.touches ? e.touches[0] : e;
+    startX = t.clientX; startY = t.clientY;
+    curX = 0; isSwipe = false;
+    el.classList.add('swiping');
+  }
+
+  function onMove(e) {
+    const t = e.touches ? e.touches[0] : e;
+    const dx = t.clientX - startX;
+    const dy = t.clientY - startY;
+    if (!isSwipe && Math.abs(dy) > Math.abs(dx)) {
+      // vertical scroll — cancel
+      el.classList.remove('swiping');
+      return;
+    }
+    isSwipe = true;
+    if (dx > 0) {
+      curX = dx;
+      el.style.transform = `translateX(${Math.min(dx, SWIPE_THRESHOLD * 1.5)}px)`;
+      if (e.cancelable) e.preventDefault();
+    }
+  }
+
+  function onEnd(e) {
+    el.classList.remove('swiping');
+    if (curX >= SWIPE_THRESHOLD) {
+      el.style.transition = 'transform 0.2s ease';
+      el.style.transform = `translateX(100%)`;
+      setTimeout(() => deleteLog(idx), 200);
+    } else {
+      if (curX > 5 && e) e._isSwiped = true; // suppress click if moved
+      el.style.transition = 'transform 0.2s ease';
+      el.style.transform = '';
+      setTimeout(() => { el.style.transition = ''; }, 200);
+    }
+    curX = 0;
+    isSwipe = false;
+  }
+
+  el.addEventListener('touchstart', onStart, { passive: true });
+  el.addEventListener('touchmove',  onMove,  { passive: false });
+  el.addEventListener('touchend',   onEnd);
+  el.addEventListener('mousedown',  onStart);
+  el.addEventListener('mousemove',  e => { if (e.buttons === 1) onMove(e); });
+  el.addEventListener('mouseup',    onEnd);
+  el.addEventListener('mouseleave', onEnd);
+}
+
+function onItemClick(e, idx) {
+  // Suppress click if user was swiping
+  if (e._isSwiped) return;
+  openDetail(idx);
+}
+
+// ── Undo delete ─────────────────────────────────────────────
+let _deletedLog  = null;
+let _deletedIdx  = null;
+let _undoTimer   = null;
+
+function deleteLog(idx) {
+  const logs = getLogs();
+  _deletedLog = logs[idx];
+  _deletedIdx = idx;
+  logs.splice(idx, 1);
+  saveLogs(logs);
+  refreshAll();
+  showUndoToast();
+}
+
+function showUndoToast() {
+  clearTimeout(_undoTimer);
+  const toast    = document.getElementById('undo-toast');
+  const progress = document.getElementById('undo-progress');
+  toast.classList.add('show');
+  // Reset and restart progress bar animation
+  progress.style.animation = 'none';
+  progress.offsetHeight;  // reflow
+  progress.style.animation = 'shrink 10s linear forwards';
+  _undoTimer = setTimeout(() => {
+    toast.classList.remove('show');
+    _deletedLog = null;
+    _deletedIdx = null;
+  }, 10000);
+}
+
+function undoDelete() {
+  if (_deletedLog === null) return;
+  clearTimeout(_undoTimer);
+  document.getElementById('undo-toast').classList.remove('show');
+  const logs = getLogs();
+  logs.splice(_deletedIdx, 0, _deletedLog);
+  saveLogs(logs);
+  _deletedLog = null;
+  _deletedIdx = null;
+  refreshAll();
+}
+
+// ════════════════════════════════════════════════════════════
+// RENDER HISTORY
+// ════════════════════════════════════════════════════════════
+function renderHistory() {
+  const logs = getLogs();
+  document.getElementById('log-count').textContent = logs.length + ' รายการ';
+  const list = document.getElementById('log-list');
+
+  if (!logs.length) {
+    list.innerHTML = `
+      <div class="empty-state">
+        <div class="icon">🔋</div>
+        <p>ยังไม่มีประวัติการชาร์จ<br>กด <strong>+ บันทึก</strong> เพื่อเริ่มต้น</p>
+      </div>`;
+    return;
+  }
+
+  // Close any open swipes when re-rendering
+  list.innerHTML = logs.map((log, i) => {
+    const d = new Date(log.dt);
+    const fmtDate = d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' });
+    const fmtTime = d.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+    const batStr = log.batBefore !== null && log.batAfter !== null
+      ? `🔋 ${log.batBefore}% → ${log.batAfter}%`
+      : log.batBefore !== null ? `🔋 ก่อน ${log.batBefore}%` : '';
+    const durMin = log.duration || 0;
+    const durStr = durMin > 0
+      ? durMin >= 60
+        ? ` · ⏱ ${Math.floor(durMin/60)}ชม. ${durMin%60}น.`
+        : ` · ⏱ ${durMin}น.`
+      : '';
+    const noteStr = log.note ? `<div class="log-meta" style="color:var(--text-muted)">📝 ${esc(log.note)}</div>` : '';
+
+    return `
+      <div class="log-item-wrap" id="wrap-${i}">
+        <div class="swipe-bg"><span>🗑</span> ลบ</div>
+        <div class="log-item" id="item-${i}" onclick="onItemClick(event,${i})">
+          <div>
+            <div class="log-date">${esc(fmtDate)}  ${esc(fmtTime)}</div>
+            <div class="log-kwh">${log.kwh.toFixed(2)} <span>kWh</span></div>
+            ${batStr || durStr ? `<div class="log-meta">${esc(batStr)}${esc(durStr)}</div>` : ''}
+            ${noteStr}
+            <div class="charge-anim${log.batAfter !== null ? ' done' : ''}">
+              <div class="charge-bar" style="height:6px;animation:chargeBar 1.2s ease-in-out infinite;animation-delay:0s"></div>
+              <div class="charge-bar" style="height:10px;animation:chargeBar 1.2s ease-in-out infinite;animation-delay:0.2s"></div>
+              <div class="charge-bar" style="height:16px;animation:chargeBar 1.2s ease-in-out infinite;animation-delay:0.4s"></div>
+              <div class="charge-bar" style="height:20px;animation:chargeBar 1.2s ease-in-out infinite;animation-delay:0.6s"></div>
+              <div class="charge-bar" style="height:12px;animation:chargeBar 1.2s ease-in-out infinite;animation-delay:0.8s"></div>
+              <div class="charge-bar" style="height:7px;animation:chargeBar 1.2s ease-in-out infinite;animation-delay:1.0s"></div>
+              <span class="charge-icon" style="${log.batAfter !== null ? 'opacity:0.4' : 'animation:chargeBar 1.2s ease-in-out infinite'};font-size:13px;line-height:20px;margin-left:4px">${log.batAfter !== null ? '🔋' : '⚡'}</span>
+              <span class="charge-pct" style="color:${log.batAfter !== null ? 'var(--text-muted)' : 'var(--green)'}">
+                ${log.batBefore !== null && log.batAfter !== null
+                  ? `${log.batBefore}%→${log.batAfter}%`
+                  : `${log.kwh.toFixed(1)} kWh`}
+              </span>
+            </div>
+          </div>
+          <div class="log-cost">
+            <div class="log-cost-val">฿${log.cost.toFixed(0)}</div>
+            <div class="log-cost-unit">ค่าไฟ</div>
+          </div>
+        </div>
+      </div>`;
+  }).join('');
+
+  // Init swipe handlers after DOM update
+  logs.forEach((_, i) => {
+    const el = document.getElementById('item-' + i);
+    if (el) initSwipe(el, i);
+  });
+
+
+}
+
+// ════════════════════════════════════════════════════════════
+// RENDER DASHBOARD
+// ════════════════════════════════════════════════════════════
+function renderDashboard() {
+  const logs = getLogs();
+  const totalKwh  = logs.reduce((s, l) => s + l.kwh, 0);
+  const totalCost = logs.reduce((s, l) => s + l.cost, 0);
+  const n = logs.length;
+
+  document.getElementById('stat-total-kwh').textContent  = totalKwh.toFixed(1);
+  document.getElementById('stat-total-cost').textContent = '฿' + Math.round(totalCost).toLocaleString();
+  document.getElementById('stat-total-cost-vat').textContent = 'รวม VAT: ฿' + Math.round(totalCost * 1.07).toLocaleString();
+  document.getElementById('stat-sessions').textContent   = n;
+  document.getElementById('stat-avg-cost').textContent   = n ? '฿' + Math.round(totalCost / n) : '฿0';
+
+  // Chart: last 10 sessions in chronological order (logs stored newest-first)
+  const recent = [...logs].slice(0, 10).reverse();
+  const labels   = recent.map(l => { const d = new Date(l.dt); return `${d.getDate()}/${d.getMonth()+1}`; });
+  const costData = recent.map(l => +l.cost.toFixed(2));
+  const kwhData  = recent.map(l => +l.kwh.toFixed(2));
+
+  // Destroy old charts safely
+  if (chartCost) { chartCost.destroy(); chartCost = null; }
+  if (chartKwh)  { chartKwh.destroy();  chartKwh  = null; }
+
+  const costWrap = document.getElementById('chartCostWrap');
+  const kwhWrap  = document.getElementById('chartKwhWrap');
+
+  if (!n) {
+    costWrap.innerHTML = '<div class="chart-empty">ยังไม่มีข้อมูล</div>';
+    kwhWrap.innerHTML  = '<div class="chart-empty">ยังไม่มีข้อมูล</div>';
+    return;
+  }
+
+  // Restore canvas if replaced by empty state
+  if (!document.getElementById('chartCost')) {
+    costWrap.innerHTML = '<canvas id="chartCost"></canvas>';
+  }
+  if (!document.getElementById('chartKwh')) {
+    kwhWrap.innerHTML = '<canvas id="chartKwh"></canvas>';
+  }
+  costWrap.className = 'chart-wrap';
+  kwhWrap.className  = 'chart-wrap';
+
+  const sharedScaleX = {
+    ticks: { color: '#484f58', font: { size: 10 }, maxRotation: 0 },
+    grid:  { color: '#1c2330' }
+  };
+  const sharedScaleY = {
+    beginAtZero: true,
+    grid:  { color: '#1c2330' },
+    ticks: { color: '#484f58', font: { size: 10 } }
+  };
+
+  chartCost = new Chart(document.getElementById('chartCost'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        data: costData,
+        backgroundColor: 'rgba(255,193,7,0.65)',
+        borderColor: 'rgba(255,193,7,0.9)',
+        borderWidth: 1,
+        borderRadius: 4
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#1c2330',
+          borderColor: '#30363d',
+          borderWidth: 1,
+          titleColor: '#8b949e',
+          bodyColor: '#e6edf3',
+          padding: 10,
+          callbacks: {
+            label: ctx => '฿' + ctx.parsed.y.toFixed(2)
+          }
+        }
+      },
+      scales: {
+        x: sharedScaleX,
+        y: { ...sharedScaleY, ticks: { ...sharedScaleY.ticks, callback: v => '฿' + v } }
+      }
+    }
+  });
+
+  chartKwh = new Chart(document.getElementById('chartKwh'), {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        data: kwhData,
+        borderColor: '#00e676',
+        backgroundColor: 'rgba(0,230,118,0.07)',
+        tension: 0.35,
+        fill: true,
+        pointBackgroundColor: '#00e676',
+        pointBorderColor: '#0d1117',
+        pointBorderWidth: 2,
+        pointRadius: 4,
+        pointHoverRadius: 6
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#1c2330',
+          borderColor: '#30363d',
+          borderWidth: 1,
+          titleColor: '#8b949e',
+          bodyColor: '#e6edf3',
+          padding: 10,
+          callbacks: {
+            label: ctx => ctx.parsed.y.toFixed(2) + ' kWh'
+          }
+        }
+      },
+      scales: {
+        x: sharedScaleX,
+        y: { ...sharedScaleY, ticks: { ...sharedScaleY.ticks, callback: v => v + ' kWh' } }
+      }
+    }
+  });
+}
+
+// ════════════════════════════════════════════════════════════
+// RENDER SETTINGS
+// ════════════════════════════════════════════════════════════
+function renderSettings() {
+  const logs = getLogs();
+  // load saved username
+  const uInput = document.getElementById('setting-username');
+  if (uInput) uInput.value = getUsername();
+  const totalKwh  = logs.reduce((s, l) => s + l.kwh, 0);
+  const totalCost = logs.reduce((s, l) => s + l.cost, 0);
+  document.getElementById('setting-count').textContent = logs.length + ' รายการ';
+  document.getElementById('setting-kwh').textContent   = totalKwh.toFixed(1) + ' kWh';
+  document.getElementById('setting-cost').textContent     = '฿' + Math.round(totalCost).toLocaleString();
+  document.getElementById('setting-cost-vat').textContent = '฿' + Math.round(totalCost * 1.07).toLocaleString();
+}
+
+// ════════════════════════════════════════════════════════════
+// EXPORT CSV
+// ════════════════════════════════════════════════════════════
+function exportCSV() {
+  const logs = getLogs();
+  if (!logs.length) { alert('ไม่มีข้อมูลให้ Export'); return; }
+
+  const header = ['วันที่','เวลา','kWh','ค่าไฟก่อนVAT(฿)','ค่าไฟรวมVAT(฿)','%แบตก่อน','%แบตหลัง','ระยะเวลา(นาที)','หมายเหตุ'];
+  const rows = logs.map(l => {
+    const d = new Date(l.dt);
+    return [
+      d.toLocaleDateString('th-TH'),
+      d.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
+      l.kwh.toFixed(2),
+      l.cost.toFixed(2),
+      (l.cost * 1.07).toFixed(2),
+      l.batBefore ?? '',
+      l.batAfter  ?? '',
+      l.duration  ?? '',
+      '"' + (l.note || '').replace(/"/g, '""') + '"'
+    ].join(',');
+  });
+
+  const csv = '\uFEFF' + [header.join(','), ...rows].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href     = url;
+  a.download = `ev-charge-log-${new Date().toISOString().slice(0,10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ════════════════════════════════════════════════════════════
+// CLEAR ALL
+// ════════════════════════════════════════════════════════════
+function clearAll() {
+  if (!confirm('ลบข้อมูลทั้งหมด?\nไม่สามารถกู้คืนได้ แนะนำ Export CSV ก่อน')) return;
+  localStorage.removeItem(KEY);
+  refreshAll();
+}
+
+
+// ════════════════════════════════════════════════════════════
+// RENDER MONTHLY SUMMARY
+// ════════════════════════════════════════════════════════════
+let chartMonthCost = null;
+let chartMonthKwh  = null;
+
+function renderMonthly() {
+  const logs = getLogs();
+  if (!logs.length) {
+    document.getElementById('monthly-table').innerHTML =
+      '<div class="empty-state"><div class="icon">📅</div><p>ยังไม่มีข้อมูล</p></div>';
+    const cw = document.getElementById('chartMonthCostWrap');
+    const kw = document.getElementById('chartMonthKwhWrap');
+    cw.innerHTML = '<div class="chart-empty">ยังไม่มีข้อมูล</div>';
+    kw.innerHTML = '<div class="chart-empty">ยังไม่มีข้อมูล</div>';
+    return;
+  }
+
+  // Group by YYYY-MM
+  const months = {};
+  logs.forEach(l => {
+    const d   = new Date(l.dt);
+    const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+    if (!months[key]) months[key] = { kwh: 0, cost: 0, sessions: 0 };
+    months[key].kwh      += l.kwh;
+    months[key].cost     += l.cost;
+    months[key].sessions += 1;
+  });
+
+  // Sort newest first
+  const sorted = Object.entries(months).sort((a,b) => b[0].localeCompare(a[0]));
+
+  // Chart data (oldest→newest, max 12 months)
+  const chartData = [...sorted].reverse().slice(-12);
+  const labels    = chartData.map(([k]) => {
+    const [y, m] = k.split('-');
+    return `${m}/${y.slice(2)}`;
+  });
+  const costData = chartData.map(([,v]) => +v.cost.toFixed(2));
+  const kwhData  = chartData.map(([,v]) => +v.kwh.toFixed(1));
+
+  // Destroy old charts
+  if (chartMonthCost) { chartMonthCost.destroy(); chartMonthCost = null; }
+  if (chartMonthKwh)  { chartMonthKwh.destroy();  chartMonthKwh  = null; }
+
+  // Restore canvas
+  const cw = document.getElementById('chartMonthCostWrap');
+  const kw = document.getElementById('chartMonthKwhWrap');
+  cw.innerHTML = '<canvas id="chartMonthCost"></canvas>';
+  kw.innerHTML = '<canvas id="chartMonthKwh"></canvas>';
+  cw.className = 'chart-wrap';
+  kw.className = 'chart-wrap';
+
+  const scaleX = { ticks: { color: '#484f58', font: { size: 10 }, maxRotation: 0 }, grid: { color: '#1c2330' } };
+  const scaleY = { beginAtZero: true, grid: { color: '#1c2330' }, ticks: { color: '#484f58', font: { size: 10 } } };
+  const tooltipBase = { backgroundColor:'#1c2330', borderColor:'#30363d', borderWidth:1, titleColor:'#8b949e', bodyColor:'#e6edf3', padding:10 };
+
+  chartMonthCost = new Chart(document.getElementById('chartMonthCost'), {
+    type: 'bar',
+    data: { labels, datasets: [{ data: costData, backgroundColor: 'rgba(255,193,7,0.65)', borderColor: 'rgba(255,193,7,0.9)', borderWidth:1, borderRadius:4 }] },
+    options: { responsive:true, maintainAspectRatio:false,
+      plugins: { legend:{display:false}, tooltip:{ ...tooltipBase, callbacks:{ label: ctx => '฿'+ctx.parsed.y.toFixed(2) } } },
+      scales: { x: scaleX, y: { ...scaleY, ticks: { ...scaleY.ticks, callback: v => '฿'+v } } }
+    }
+  });
+
+  chartMonthKwh = new Chart(document.getElementById('chartMonthKwh'), {
+    type: 'bar',
+    data: { labels, datasets: [{ data: kwhData, backgroundColor: 'rgba(0,230,118,0.5)', borderColor: 'rgba(0,230,118,0.9)', borderWidth:1, borderRadius:4 }] },
+    options: { responsive:true, maintainAspectRatio:false,
+      plugins: { legend:{display:false}, tooltip:{ ...tooltipBase, callbacks:{ label: ctx => ctx.parsed.y.toFixed(1)+' kWh' } } },
+      scales: { x: scaleX, y: { ...scaleY, ticks: { ...scaleY.ticks, callback: v => v+' kWh' } } }
+    }
+  });
+
+  // Table
+  const thaiMonths = ['','ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+  document.getElementById('monthly-table').innerHTML = sorted.map(([key, v], idx) => {
+    const [y, m] = key.split('-');
+    const label  = `${thaiMonths[+m]} ${(+y+543).toString().slice(2)} (${+y})`;
+    const avgRate = v.kwh > 0 ? (v.cost / v.kwh).toFixed(4) : '—';
+    const isLatest = idx === 0;
+    return `
+      <div class="month-row">
+        <div>
+          <div class="month-label">${label}${isLatest ? '<span class="month-badge">ล่าสุด</span>' : ''}</div>
+          <div class="month-sub">${v.sessions} ครั้ง · ${v.kwh.toFixed(1)} kWh · ${avgRate} ฿/kWh เฉลี่ย</div>
+        </div>
+        <div class="month-cost">
+          <div class="month-cost-val">฿${Math.round(v.cost).toLocaleString()}</div>
+          <div class="month-cost-vat">รวม VAT ฿${Math.round(v.cost*1.07).toLocaleString()}</div>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+
+// ════════════════════════════════════════════════════════════
+// GOOGLE DRIVE AUTO BACKUP
+// ════════════════════════════════════════════════════════════
+let _backupTimer = null;
+
+function showBackupStatus(type, msg) {
+  const el = document.getElementById('backup-status');
+  el.textContent = msg;
+  el.className   = 'show ' + type;
+  clearTimeout(_backupTimer);
+  _backupTimer = setTimeout(() => el.classList.remove('show'), 4000);
+}
+
+async function backupToGSheet() {
+  showBackupStatus('ing', '☁️ กำลัง backup...');
+  try {
+    const logs = getLogs();
+    const res  = await fetch(GAS_URL, {
+      method:  'POST',
+      headers: { 'Content-Type': 'text/plain' },
+      body:    JSON.stringify({ logs, username: getUsername() || 'ไม่ระบุชื่อ' })
+    });
+    const data = await res.json();
+    if (data.status === 'ok') {
+      showBackupStatus('ok', `✅ Backup ${data.count} รายการแล้ว`);
+    } else {
+      showBackupStatus('err', '❌ ' + (data.message || 'Backup ล้มเหลว'));
+    }
+  } catch(e) {
+    showBackupStatus('err', '❌ เชื่อมต่อไม่ได้');
+  }
+}
+
+
+// ════════════════════════════════════════════════════════════
+// USERNAME
+// ════════════════════════════════════════════════════════════
+function getUsername() {
+  return localStorage.getItem('ev_username') || '';
+}
+function saveUsername(val) {
+  localStorage.setItem('ev_username', val.trim());
+  updateHeaderUsername();
+}
+function updateHeaderUsername() {
+  const name = getUsername();
+  const sub  = document.querySelector('.header-sub');
+  if (sub) sub.textContent = `Leapmotor B10 · MEA 1.2${name ? ' · ' + name : ''}`;
+}
+
+// ════════════════════════════════════════════════════════════
+// REFRESH ALL VIEWS
+// ════════════════════════════════════════════════════════════
+function refreshAll() {
+  renderDashboard();
+  renderHistory();
+  renderSettings();
+}
+
+// ════════════════════════════════════════════════════════════
+// INIT
+// ════════════════════════════════════════════════════════════
+refreshAll();
+</script>
+
+<div id="undo-toast">
+  <span>🗑 ลบรายการแล้ว</span>
+  <button class="undo-btn" onclick="undoDelete()">กู้คืน</button>
+  <div class="undo-progress" id="undo-progress"></div>
+</div>
+</body>
+</html>
